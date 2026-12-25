@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Lyra's QR code workshop</title>
+  <style>
+    body {
+      background: #EEE;
+    }
+    .qrcode {
+      background: orangered;
+      width: fit-content;
+      display: flex;
+      flex-direction: column;
+      & > div {
+        display: flex;
+        height: var(--module);
+        & > div {
+          --x: attr(x type(<integer>));
+          --y: attr(y type(<integer>));
+          --i: attr(i type(<integer>));
+          --ib: attr(ib type(<integer>));
+          --qi: attr(qi type(<integer>));
+          display: flex;
+          height: var(--module);
+          width: var(--module);
+          background: #000;
+          &[v="1"] { background: #FFF }
+          transition: translate 1s calc((var(--i) * 8 + var(--ib)) * 0.004s);
+          /* will-change: translate; */
+        }
+      }
+    }
+
+    body:has(#regionColors:checked) .qrcode > div > div {
+      &[ec="0"] {
+        box-shadow: 0 0 0 var(--module) inset #00F3;
+      }
+      &[ec="1"] {
+        box-shadow: 0 0 0 var(--module) inset #F003;
+      }
+      &[dd="1"] {
+        box-shadow: 0 0 0 var(--module) inset #0F03;
+      }
+    }
+    body:has(#byteColors:checked) .qrcode > div > div {
+      box-shadow: 0 0 0 var(--module) inset hsl(calc(var(--i) * 30deg) 100% 50% / 0.25);
+    }
+
+    body .qrcode > div > div[i],
+    body:has(#coreDataOnly:not(:checked)) .qrcode > div > div[ps="0"] {
+      scale: calc(var(--core) / var(--module));
+    }
+    .qrcode {
+      & > div > div {
+          &:hover::after {
+            position: absolute;
+            translate: 16px;
+            background:#FFFe;
+            z-index: 10;
+            width: max-content;
+            counter-reset: i var(--i) ib var(--ib) qi var(--qi);
+            content:"i: " counter(i) " ib: " counter(ib) " qi: " counter(qi);
+          }
+      }
+    }
+
+
+    @property --qi-idx {
+      syntax: '<integer>';
+      inherits: true;
+      initial-value: 0;
+    }
+    #ecCounter {
+      position: absolute;
+      left: calc((var(--ver) * 4 + 17 + 4) * var(--module));
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      & > div {
+        --qi-idx: calc(sibling-index() - 1);
+        display: flex;
+        gap: 2px;
+        & > div {
+          width: calc(var(--module) * 2);
+          height: calc(var(--module) * 4);
+          background: hsl(calc(var(--qi-idx) * (180deg / var(--qimax) + 180deg)) calc((1 - clamp(0, sibling-index() - var(--count), 1)) * 75% + 25%) 50%);
+        }
+      }
+    }
+    body:not(:has(#ecFinderMode:checked)) {
+      #ecCounter { display:none }
+      .qrcode {
+        & > div > div {
+          &[ef="1"][qi] {
+            box-shadow: 0 0 0 var(--module) inset hsl(calc(var(--qi) * (180deg / var(--qimax) + 180deg)) 100% 50% / 1);
+          }
+        }
+      }
+    }
+    body:has(#ecFinderMode:checked) {
+      .qrcode {
+        & > div > div {
+          --alph: 0.25;
+          &[ef="1"] {
+            --alph: 1;
+          }
+          &[qi] {
+            box-shadow: 0 0 0 var(--module) inset hsl(calc(var(--qi) * (180deg / var(--qimax) + 180deg)) 100% 50% / var(--alph));
+            &[ex="1"][ef="0"] {
+              box-shadow: 0 0 0 var(--module) inset #8888;
+              cursor: not-allowed;
+            }
+          }
+        }
+      }
+    }
+
+    canvas {
+      zoom: 4;
+      image-rendering: pixelated;
+      margin-top:8px;
+      opacity: 0.5;
+    }
+    #out3 [i] {
+      background: hsl(calc(attr(i type(<integer>)) * 30deg) 100% 50% / 0.25);
+    }
+    body:has(#byteReset:checked) {
+      .qrcode [i] {
+        --xReset: calc(-1 * var(--x) * var(--module));
+        --yReset: calc(-1 * var(--y) * var(--module));
+        --idx: calc((var(--i) + 2) * 9 + var(--ib));
+        --mod: calc(16 * 8);
+        --mod: calc((var(--ver) * 4 + 17) * 2);
+        translate: calc(var(--xReset) + (var(--ver) * 4 + 17) * var(--module) + 4 * var(--module) + mod(var(--idx), var(--mod)) * var(--module)) calc(var(--yReset) + round(down, var(--idx) / var(--mod)) * 2 * var(--module));
+      }
+    }
+    body:has(#unMask:checked) {
+      .qrcode [i][m="1"] {
+        background: #FFF;
+        &[v="1"] {
+          background: #000;
+        }
+      }
+    }
+    #dataSizeWarning {
+      color: darkred;
+    }
+    options-segment {
+      float: left;
+      margin-right: 24px;
+      border: 1px solid #888;
+      padding: 8px;
+      border-radius: 2px;
+      h2 { margin:0 }
+    }
+  </style>
+</head>
+<body style="--module:4px">
+  <h1>Lyra's QR code workshop</h1>
+  <p>This is a hacky little QR code generator/hacking tool I made for my talk, <a href="https://lyra.horse/slides/#2026-congress-qr">youre telling me a QR coded this?</a><br>You should probably watch that talk if you want to understand what you can do with this site.</p>
+  <p>If you want to mess around with QR codes more, I also recommend checking out these tools:</p>
+  <ul>
+    <li><a href="https://research.swtch.com/qr/draw/">QArt Coder</a> by Russ Cox (<a href="https://research.swtch.com/qart">writeup</a>)</li>
+    <li><a href="https://www.noel-friedrich.de/hqr/drawonqr/">DrawOnQR Codes</a> by Noel Friedrich (<a href="https://www.youtube.com/watch?v=RYqX8CNgzwM">video</a>)</li>
+  </ul>
+  <p>In normal mode, you can draw black/white data pixels using left and right click. If you hold shift it draws in XOR mode. Instead of right click you can do ctrl + left click too!</p>
+  <p>In ecFinderMode, you can use left/right click to blank out areas you want EC to take care of. ecWipe clears all markers you've added.</p>
+  <p>Use the core size option to make the modules (pixels) smaller - then use it to create art.</p>
+  <p>todo: allow data types other than bytes, allow multiple data segments, make the dataIsHex option actually work (for now u can take the window.currentData, modify it, and then call updateCurrentQr()), better drawing tools, tools for messing with the EC, EC-destroying drawing tools</p>
+  <options-segment>
+  <h2>1. initial code</h2>
+  <label>data: <input id="initialData" value="http://lyra.horse"></label><br>
+  <label><input id="dataIsHex" type="checkbox">dataIsHex</label> (todo)<br>
+  <p style="display:none" id="dataSizeWarning">Your data can't fit in this QR code, choose one of:<br>
+    <button onclick="setMinData(0)"></button><br>
+    <button onclick="setMinData(1)"></button><br>
+    <button onclick="setMinData(2)"></button><br>
+    <button onclick="setMinData(3)"></button><br>
+  </p>
+  <label>version: <input id="initialVer" type="number" min="1" max="40" step="1" value="1"></label><br>
+  <label>ec: <select id="initialEc">
+    <option value=1>L (lowest)</option>
+    <option value=0>M</option>
+    <option value=3>Q</option>
+    <option value=2>H (highest)</option>
+  </select></label><br>
+  <button onclick="setupCode()">generate</button><br>
+  </options-segment>
+  <options-segment>
+  <h2>2. fun stuff</h2>
+  <label>mask: <input id="selectedMask" type="number" min="0" max="7" step="0" value="0"></label><br>
+  <label>len: <input id="selectedLen" type="number" min="0" max="9999" step="0" value="0"></label><br>
+  <label><input id="injectNull" type="checkbox" checked>injectNull</label><br>
+  <label><input id="ecFinderMode" type="checkbox">ecFinderMode</label><br>
+  <button onclick="boardClean()">maskWipe</button><br>
+  <button onclick="ecClean()">ecWipe</button><br>
+  </options-segment>
+  <options-segment>
+  <h2>3. visuals</h2>
+  <label><input id="moduleScale" type="number" min=1 max=99 step=1 value=4> pixel size</label><br>
+  <label><input id="coreScale" type="number" min=0 max=99 step=1 value=0> core size</label><br>
+  <label><input type="checkbox" id="coreDataOnly" checked>coreDataOnly</label><br>
+  <label><input type="radio" id="noColors" name="colors" checked>no colors</label><br>
+  <label><input type="radio" id="regionColors" name="colors" checked>regionColors</label><br>
+  <label><input type="radio" id="byteColors" name="colors">byteColors</label><br>
+  </options-segment>
+  <br style="clear:both">
+  <br>
+  <div id="ecCounter"></div>
+  <div id=out2></div>
+  <label><input type="checkbox" id="byteReset">byteReset</label>
+  <label><input type="checkbox" id="unMask">unMask</label>
+  <div id=out3></div>
+<canvas id=out width="177" height="177"></canvas>
+  <p id="selfRef" style="position:fixed;right:12px;bottom:12px;box-shadow: 4px 4px #008;margin:0;padding: 4px 8px; font-size: 2em; background: #FFF; color: #008">https://lyra.horse/tools/qr/</p>
+<script type="text/javascript">
+  window.IS_STANDALONE = true;
+  if (this == top) document.getElementById`selfRef`.remove();
+</script>
+<script type="text/javascript">
+  let selectedLen;
+  window.outputDiv = null;
+  window.outputCanvas = document.querySelector("canvas");
+
+  if (window.IS_STANDALONE) {
+    outputDiv = document.getElementById("out2");
+    window.ecCounter = document.getElementById("ecCounter");
+
+    selectedLen = document.getElementById("selectedLen");
+    selectedLen.oninput = () => updateLen();
+
+    const ecFinderMode = document.getElementById("ecFinderMode");
+    const selectedMask = document.getElementById("selectedMask");
+    const injectNull = document.getElementById("injectNull");
+
+    ecFinderMode.oninput = () => (ecFinderEnabled = ecFinderMode.checked, updateCurrentQr());
+    selectedMask.oninput = () => (currentMask = selectedMask.value, updateCurrentQr());
+    injectNull.oninput = () => (doInjectNull = injectNull.checked, updateLen());
+
+    document.getElementById("initialData").oninput = ()=> (updateDataMin(),setupCode());
+    document.getElementById("dataIsHex").oninput = ()=> (updateDataMin(),setupCode());
+    document.getElementById("initialVer").oninput = ()=> (updateDataMin(),setupCode());
+    document.getElementById("initialEc").oninput = ()=> (updateDataMin(),setupCode());
+
+    const moduleScale = document.getElementById("moduleScale");
+    const coreScale = document.getElementById("coreScale");
+    const scaleAction = () => document.body.setAttribute("style",`--module:${moduleScale.value}px;--core:${+coreScale.value||moduleScale.value}px`);
+    moduleScale.oninput = scaleAction;
+    coreScale.oninput = scaleAction;
+
+    window.onload = () => setupCode();
+  } else {
+    // outputDiv = document.getElementById("out2");
+    // setupCode([data, isHex, ver, ec, mask])
+    // window.onload = () => setupCode(["hello world", false, 13, QR_LEVEL_H, 0]);
+  }
+
+  window.canvasOutput = true;
+  window.domOutput = true;
+  window.initialData = null;
+  window.initialDataIsHex = false;
+  window.initialVer = 1;
+  window.initialEc = 1; // QR_LEVEL_L
+  window.currentQr = null;
+  window.currentData = null;
+  window.currentMask = 0;
+  window.doInjectNull = true;
+  window.nullInjectMask = 0n;
+  window.selectedLenVal = 0;
+  window.forceSkipUpdates = false;
+  window.ecFinderEnabled = false;
+  window.ecFinderRegions = [];
+
+
+  /*
+  RS_BLOCK_TABLE.forEach((e,j)=>{
+    if (j%4!=0) return;
+    const ver = Math.floor(j/4)+1;
+    const maxAmount = e[0]*e[2] + (e[3]||0)*(e[5]||0);
+    console.log(ver,maxAmount-3);
+  });
+  */
+
+  // snatched from python-qrcode
+  const RS_BLOCK_TABLE = [
+    // L
+    // M
+    // Q
+    // H
+    // 1
+    [1, 26, 19],
+    [1, 26, 16],
+    [1, 26, 13],
+    [1, 26, 9],
+    // 2
+    [1, 44, 34],
+    [1, 44, 28],
+    [1, 44, 22],
+    [1, 44, 16],
+    // 3
+    [1, 70, 55],
+    [1, 70, 44],
+    [2, 35, 17],
+    [2, 35, 13],
+    // 4
+    [1, 100, 80],
+    [2, 50, 32],
+    [2, 50, 24],
+    [4, 25, 9],
+    // 5
+    [1, 134, 108],
+    [2, 67, 43],
+    [2, 33, 15, 2, 34, 16],
+    [2, 33, 11, 2, 34, 12],
+    // 6
+    [2, 86, 68],
+    [4, 43, 27],
+    [4, 43, 19],
+    [4, 43, 15],
+    // 7
+    [2, 98, 78],
+    [4, 49, 31],
+    [2, 32, 14, 4, 33, 15],
+    [4, 39, 13, 1, 40, 14],
+    // 8
+    [2, 121, 97],
+    [2, 60, 38, 2, 61, 39],
+    [4, 40, 18, 2, 41, 19],
+    [4, 40, 14, 2, 41, 15],
+    // 9
+    [2, 146, 116],
+    [3, 58, 36, 2, 59, 37],
+    [4, 36, 16, 4, 37, 17],
+    [4, 36, 12, 4, 37, 13],
+    // 10
+    [2, 86, 68, 2, 87, 69],
+    [4, 69, 43, 1, 70, 44],
+    [6, 43, 19, 2, 44, 20],
+    [6, 43, 15, 2, 44, 16],
+    // 11
+    [4, 101, 81],
+    [1, 80, 50, 4, 81, 51],
+    [4, 50, 22, 4, 51, 23],
+    [3, 36, 12, 8, 37, 13],
+    // 12
+    [2, 116, 92, 2, 117, 93],
+    [6, 58, 36, 2, 59, 37],
+    [4, 46, 20, 6, 47, 21],
+    [7, 42, 14, 4, 43, 15],
+    // 13
+    [4, 133, 107],
+    [8, 59, 37, 1, 60, 38],
+    [8, 44, 20, 4, 45, 21],
+    [12, 33, 11, 4, 34, 12],
+    // 14
+    [3, 145, 115, 1, 146, 116],
+    [4, 64, 40, 5, 65, 41],
+    [11, 36, 16, 5, 37, 17],
+    [11, 36, 12, 5, 37, 13],
+    // 15
+    [5, 109, 87, 1, 110, 88],
+    [5, 65, 41, 5, 66, 42],
+    [5, 54, 24, 7, 55, 25],
+    [11, 36, 12, 7, 37, 13],
+    // 16
+    [5, 122, 98, 1, 123, 99],
+    [7, 73, 45, 3, 74, 46],
+    [15, 43, 19, 2, 44, 20],
+    [3, 45, 15, 13, 46, 16],
+    // 17
+    [1, 135, 107, 5, 136, 108],
+    [10, 74, 46, 1, 75, 47],
+    [1, 50, 22, 15, 51, 23],
+    [2, 42, 14, 17, 43, 15],
+    // 18
+    [5, 150, 120, 1, 151, 121],
+    [9, 69, 43, 4, 70, 44],
+    [17, 50, 22, 1, 51, 23],
+    [2, 42, 14, 19, 43, 15],
+    // 19
+    [3, 141, 113, 4, 142, 114],
+    [3, 70, 44, 11, 71, 45],
+    [17, 47, 21, 4, 48, 22],
+    [9, 39, 13, 16, 40, 14],
+    // 20
+    [3, 135, 107, 5, 136, 108],
+    [3, 67, 41, 13, 68, 42],
+    [15, 54, 24, 5, 55, 25],
+    [15, 43, 15, 10, 44, 16],
+    // 21
+    [4, 144, 116, 4, 145, 117],
+    [17, 68, 42],
+    [17, 50, 22, 6, 51, 23],
+    [19, 46, 16, 6, 47, 17],
+    // 22
+    [2, 139, 111, 7, 140, 112],
+    [17, 74, 46],
+    [7, 54, 24, 16, 55, 25],
+    [34, 37, 13],
+    // 23
+    [4, 151, 121, 5, 152, 122],
+    [4, 75, 47, 14, 76, 48],
+    [11, 54, 24, 14, 55, 25],
+    [16, 45, 15, 14, 46, 16],
+    // 24
+    [6, 147, 117, 4, 148, 118],
+    [6, 73, 45, 14, 74, 46],
+    [11, 54, 24, 16, 55, 25],
+    [30, 46, 16, 2, 47, 17],
+    // 25
+    [8, 132, 106, 4, 133, 107],
+    [8, 75, 47, 13, 76, 48],
+    [7, 54, 24, 22, 55, 25],
+    [22, 45, 15, 13, 46, 16],
+    // 26
+    [10, 142, 114, 2, 143, 115],
+    [19, 74, 46, 4, 75, 47],
+    [28, 50, 22, 6, 51, 23],
+    [33, 46, 16, 4, 47, 17],
+    // 27
+    [8, 152, 122, 4, 153, 123],
+    [22, 73, 45, 3, 74, 46],
+    [8, 53, 23, 26, 54, 24],
+    [12, 45, 15, 28, 46, 16],
+    // 28
+    [3, 147, 117, 10, 148, 118],
+    [3, 73, 45, 23, 74, 46],
+    [4, 54, 24, 31, 55, 25],
+    [11, 45, 15, 31, 46, 16],
+    // 29
+    [7, 146, 116, 7, 147, 117],
+    [21, 73, 45, 7, 74, 46],
+    [1, 53, 23, 37, 54, 24],
+    [19, 45, 15, 26, 46, 16],
+    // 30
+    [5, 145, 115, 10, 146, 116],
+    [19, 75, 47, 10, 76, 48],
+    [15, 54, 24, 25, 55, 25],
+    [23, 45, 15, 25, 46, 16],
+    // 31
+    [13, 145, 115, 3, 146, 116],
+    [2, 74, 46, 29, 75, 47],
+    [42, 54, 24, 1, 55, 25],
+    [23, 45, 15, 28, 46, 16],
+    // 32
+    [17, 145, 115],
+    [10, 74, 46, 23, 75, 47],
+    [10, 54, 24, 35, 55, 25],
+    [19, 45, 15, 35, 46, 16],
+    // 33
+    [17, 145, 115, 1, 146, 116],
+    [14, 74, 46, 21, 75, 47],
+    [29, 54, 24, 19, 55, 25],
+    [11, 45, 15, 46, 46, 16],
+    // 34
+    [13, 145, 115, 6, 146, 116],
+    [14, 74, 46, 23, 75, 47],
+    [44, 54, 24, 7, 55, 25],
+    [59, 46, 16, 1, 47, 17],
+    // 35
+    [12, 151, 121, 7, 152, 122],
+    [12, 75, 47, 26, 76, 48],
+    [39, 54, 24, 14, 55, 25],
+    [22, 45, 15, 41, 46, 16],
+    // 36
+    [6, 151, 121, 14, 152, 122],
+    [6, 75, 47, 34, 76, 48],
+    [46, 54, 24, 10, 55, 25],
+    [2, 45, 15, 64, 46, 16],
+    // 37
+    [17, 152, 122, 4, 153, 123],
+    [29, 74, 46, 14, 75, 47],
+    [49, 54, 24, 10, 55, 25],
+    [24, 45, 15, 46, 46, 16],
+    // 38
+    [4, 152, 122, 18, 153, 123],
+    [13, 74, 46, 32, 75, 47],
+    [48, 54, 24, 14, 55, 25],
+    [42, 45, 15, 32, 46, 16],
+    // 39
+    [20, 147, 117, 4, 148, 118],
+    [40, 75, 47, 7, 76, 48],
+    [43, 54, 24, 22, 55, 25],
+    [10, 45, 15, 67, 46, 16],
+    // 40
+    [19, 148, 118, 6, 149, 119],
+    [18, 75, 47, 31, 76, 48],
+    [34, 54, 24, 34, 55, 25],
+    [20, 45, 15, 61, 46, 16],
+  ]
+
+  const ver_byte_counts = [[0],[0],[0],[0]];
+  RS_BLOCK_TABLE.forEach((e,j)=>{
+    const ver = Math.floor(j/4)+1;
+    const maxAmount = e[0]*e[2] + (e[3]||0)*(e[5]||0);
+    ver_byte_counts[j%4].push(maxAmount);
+  });
+
+  const QR_ENC_ENDOFMESSAGE = 0;
+  const QR_ENC_NUM          = 1;
+  const QR_ENC_ALPHANUM     = 2;
+  const QR_ENC_STRUCTAPPEND = 3;
+  const QR_ENC_BYTE         = 4;
+  const QR_ENC_FNC1_1       = 5;
+  const QR_ENC_UNK_6        = 6;
+  const QR_ENC_ECI          = 7;
+  const QR_ENC_KANJI        = 8;
+  const QR_ENC_FNC1_2       = 9;
+  const QR_ENC_UNK_10       = 10;
+  const QR_ENC_UNK_11       = 11;
+  const QR_ENC_UNK_12       = 12;
+  const QR_ENC_UNK_13       = 13;
+  const QR_ENC_UNK_14       = 14;
+  const QR_ENC_UNK_15       = 15;
+  const QR_ENC = [
+    "endofmessage", // 0
+    "num",          // 1
+    "alphanum",     // 2
+    "structappend", // 3
+    "byte",         // 4
+    "fnc1-1",       // 5
+    "unk-6",        // 6
+    "eci",          // 7
+    "kanji",        // 8
+    "fnc1-2",       // 9
+    "unk-10",       // 10
+    "unk-11",       // 11
+    "unk-12",       // 12
+    "unk-13",       // 13
+    "unk-14",       // 14
+    "unk-15",       // 15
+  ];
+
+  // how many bits for data length
+  const QR_LEN_BITS = [
+    // [num, alphanum, byte, kanji]
+    [10, 9, 8, 8], // 1-9
+    [12,11,16,10], // 10-26
+    [14,13,16,12], // 27-40
+  ];
+
+  window.QR_LEVEL_M = 0;
+  window.QR_LEVEL_L = 1;
+  window.QR_LEVEL_H = 2;
+  window.QR_LEVEL_Q = 3;
+  window.QR_LEVEL = [
+    QR_LEVEL_M,
+    QR_LEVEL_L,
+    QR_LEVEL_H,
+    QR_LEVEL_Q,
+  ];
+  window.QR_LEVEL_STR = "MLHQ";
+
+  function reorderArrangment(arrangement, version, level) {
+    const m = reorderArrangmentMap(version, level);
+    const rearranged = [...arrangement];
+    arrangement.forEach((a,i)=>{
+      const remapped = m[Math.floor(i/8)] ?? Math.floor(i/8);
+      rearranged[remapped*8 + (i%8)] = a;
+    });
+    return rearranged;
+  }
+
+  function blockCounts(version, level) {
+    const entry = RS_BLOCK_TABLE[4*(version-1) + [QR_LEVEL_L,QR_LEVEL_M,QR_LEVEL_Q,QR_LEVEL_H][level]];
+    const dataBlockCounts = [];
+    const ecBlockCounts = [];
+    for (let i = 0; i < entry[0]; i++){
+      dataBlockCounts.push(entry[2]);
+      ecBlockCounts.push(entry[1] - entry[2]);
+    }
+    for (let i = 0; i < (entry[3] ?? 0); i++){
+      dataBlockCounts.push(entry[5]);
+      ecBlockCounts.push(entry[4] - entry[5]);
+    }
+    return [dataBlockCounts, ecBlockCounts];
+  }
+
+  function reorderArrangmentMap(version, level) {
+    const [dataBlockCounts, ecBlockCounts] = blockCounts(version, level);
+    const dataBlocks = [];
+    const maxDataSize = dataBlockCounts.at(-1);
+    const dataBlockCounts2 = [...dataBlockCounts];
+    for (let i = 0; i < maxDataSize; i++) {
+      for (let j = 0; j < dataBlockCounts2.length; j++) {
+        if (!dataBlockCounts2[j]) continue;
+        dataBlockCounts2[j]--;
+        dataBlocks.push(dataBlockCounts.slice(0,j).reduce((a,b)=>a+b,0) + i);
+      }
+    }
+    const ecBlocks = [];
+    const minEcIdx = dataBlockCounts.reduce((a,b)=>a+b,0);
+    const maxEcSize = ecBlockCounts.at(-1);
+    const ecBlockCounts2 = [...ecBlockCounts];
+    for (let i = 0; i < maxEcSize; i++) {
+      for (let j = 0; j < ecBlockCounts2.length; j++) {
+        if (!ecBlockCounts2[j]) continue;
+        ecBlockCounts2[j]--;
+        ecBlocks.push(ecBlockCounts.slice(0,j).reduce((a,b)=>a+b,0) + i + minEcIdx);
+      }
+    }
+    // console.log(minEcIdx, dataBlocks.at(-1), ecBlocks.at(0), ecBlocks.at(-1));
+    return [...dataBlocks, ...ecBlocks];
+  }
+
+	class QRCode {
+    constructor(version, level=QR_LEVEL_L, mask=0) {
+      this.version = version;
+      this.width = 17 + 4*version;
+      this.level = level;
+      this.mask = mask;
+
+      this.blockCounts = blockCounts(version, level);
+      this.alignments = this.genAlignments();
+      this.arrangement = this.arrangePixels();
+      this.dataArrangement = reorderArrangment(this.arrangement, version, level)
+  	}
+
+    genAlignments() {
+      if (this.version == 1)
+        return [];
+      const count = Math.floor(this.version/7) + 2;
+      const end = this.width - 9;
+      const gap = Math.ceil((end-4)/(count-1)/2)*2 - (this.version == 32 ? 2 : 0);
+      const arr = [];
+      for (let x = 0; x < count; x++)
+        for (let y = 0; y < count; y++) {
+          if ((x == 0 || x == count - 1) && (y == 0 || y == count - 1) && (x != count - 1 || y != count - 1))
+            continue;
+          arr.push([x,y].map(e=>e ? end - gap * (count - 1 - e) : 4));
+        }
+      return arr;
+    }
+
+    arrangePixels() {
+      const arrangement = [];
+      const avoid = [
+        // locators
+        [0,0,9,9],
+        [0,this.width - 8,9,8],
+        [this.width - 8,0,8,9],
+        // zebras
+        [0,6,this.width,1],
+        [6,0,1,this.width],
+        // alignments
+        ...this.alignments.map(([x,y])=>[x,y,5,5]),
+      ];
+      if (this.version >= 7) {
+        avoid.push([0,this.width - 11,6,3]);
+        avoid.push([this.width - 11,0,3,6]);
+      }
+      const isAvoid = (pos) => avoid.some(([x,y,w,h])=>pos[0]>=x&&pos[1]>=y&&pos[0]<(x+w)&&pos[1]<(y+h));
+      let x = this.width - 1;
+      let y = this.width - 1;
+      while (x >= 0) {
+        if (!isAvoid([x,y]))
+          arrangement.push([x,y]);
+        const goingUp = (Math.floor(x/2) % 2 == 1)// != x > 6;
+        if (x % 2 == (x > 6 ? 0 : 1)) {
+          x--;
+        } else {
+          x++;
+          if (goingUp)
+            y--;
+          else
+            y++;
+        }
+        if (y < 0) {
+          x -= 2;
+          y++;
+        } else if (y == this.width) {
+          x -= 2;
+          y--;
+        }
+      }
+      return arrangement;
+    }
+	}
+
+  // idk this is some partial codegolf i was doing, parts of it are based on qrcode.js
+  const EC = (()=>{
+      /*
+  L -> LOG_TABLE
+  E -> EXP_TABLE
+  G -> GEXP
+  */
+const E=[...Array(256)];
+const L=[];
+E.map((e,i)=>(x=i<8?(1<< i):(E[i-4]^E[i-5]^E[i-6]^E[i-8]),E[i]=x,L[x]=i));
+L[1]=0;
+
+const G=n=>{
+  while(n<0)n+=255;
+  while(n>255)n-=255;
+  return E[n];
+}
+
+ 
+  function qrPolynomial(inNum, shift) {
+    const num = function() {
+      let offset = 0;
+      while (offset < inNum.length && inNum[offset] == 0)
+        offset++;
+      return [...inNum.slice(offset), ...Array(shift)];
+    }();
+
+    const _this = {};
+
+    _this.multiply = function(e) {
+      const num2 = new Array(num.length + e.num.length - 1);
+
+      for (let i = 0; i < num.length; i += 1)
+        for (let j = 0; j < e.num.length; j += 1)
+          num2[i + j] ^= G(L[_this.num[i]] + L[e.num[j]] );
+
+      return qrPolynomial(num2, 0);
+    };
+
+    _this.mod = function(e) {
+      if (num.length - e.num.length < 0)
+        return _this;
+      const ratio = L[_this.num[0]] - L[e.num[0]];
+      const num2 = _this.num.map((x,i) => x ^ G(L[e.num[i]] + ratio));
+      return qrPolynomial(num2, 0).mod(e);
+    };
+
+    _this.num = num;
+
+    return _this;
+  };
+
+  const getErrorCorrectPolynomial = function(errorCorrectLength) {
+      let a = qrPolynomial([1], 0);
+      for (let i = 0; i < errorCorrectLength; i += 1)
+        a = a.multiply(qrPolynomial([1, G(i)], 0) );
+      return a;
+    };
+
+    const forData = (data, eclen) => {
+      const rsPoly = getErrorCorrectPolynomial(eclen);
+      const rawPoly = qrPolynomial(data, eclen);
+      const modPoly = rawPoly.mod(rsPoly);
+      //[...Array(eclen)].map((_,i) => modPoly.getAt(i));
+      return modPoly.num;
+    };
+
+    return {getErrorCorrectPolynomial, qrPolynomial, forData};
+  })();
+
+  function drawLocators(qr, touchPixel) {
+    [[0,0],[qr.width-7,0],[0,qr.width-7]].forEach(([x,y])=>{
+      for (let i = 0; i<7; i++) {
+        touchPixel(x+i,y);
+        touchPixel(x+i,y+6);
+        touchPixel(x,y+i);
+        touchPixel(x+6,y+i);
+      }
+      for (let x2 = 2; x2<5; x2++)
+        for (let y2 = 2; y2<5; y2++)
+          touchPixel(x+x2,y+y2);
+    });
+  }
+
+  function drawZebras(qr, touchPixel) {
+    for (let i = 8; i< qr.width-8; i+=2) {
+      touchPixel(6,i);
+      touchPixel(i,6);
+    }
+  }
+
+  function drawAlignment(qr, touchPixel) {
+    qr.alignments.forEach(([x,y])=>{
+      for (let i = 0; i < 5; i++) {
+        touchPixel(x+i,y);
+        touchPixel(x+i,y+4);
+        touchPixel(x,y+i);
+        touchPixel(x+4,y+i);
+      }
+      touchPixel(x+2,y+2);
+    });
+  }
+
+  // also snatched from python-qrcode
+  const G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0)
+  const G18 = (
+    (1 << 12)
+    | (1 << 11)
+    | (1 << 10)
+    | (1 << 9)
+    | (1 << 8)
+    | (1 << 5)
+    | (1 << 2)
+    | (1 << 0)
+  )
+  const G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1)
+  function BCH_digit(data) {
+    let digit = 0;
+    while (data != 0) {
+      digit += 1
+      data >>= 1
+    }
+    return digit
+  }
+  function BCH_type_info(data) {
+    let d = data << 10;
+    while (BCH_digit(d) - BCH_digit(G15) >= 0)
+      d ^= G15 << (BCH_digit(d) - BCH_digit(G15));
+    return ((data << 10) | d) ^ G15_MASK;
+  }
+  function BCH_type_number(data) {
+    let d = data << 12;
+    while (BCH_digit(d) - BCH_digit(G18) >= 0)
+      d ^= G18 << (BCH_digit(d) - BCH_digit(G18));
+    return (data << 12) | d;
+  }
+
+  const QR_MASK_PATTERNS = [
+    (i,j) => (i + j) % 2 == 0,
+    (i,j) => i % 2 == 0,
+    (i,j) => j % 3 == 0,
+    (i,j) => (i + j) % 3 == 0,
+    (i,j) => (Math.floor(i/2) + Math.floor(j/3))%2 == 0,
+    (i,j) => (i*j)%2+(i*j)%3 == 0,
+    (i,j) => ((i*j)%3+i*j)%2 == 0,
+    (i,j) => ((i*j)%3+i+j)%2 == 0,
+  ];
+
+  function drawMetadata(qr, touchPixel) {
+    const metadata = BCH_type_info((qr.level << 3) | qr.mask);
+    // 
+    const layout = [
+      [[8,0],[qr.width-1,8]], // 0
+      [[8,1],[qr.width-2,8]], // 1
+      [[8,2],[qr.width-3,8]], // 2
+      [[8,3],[qr.width-4,8]], // 3
+      [[8,4],[qr.width-5,8]], // 4
+      [[8,5],[qr.width-6,8]], // 5
+      [[8,7],[qr.width-7,8]], // 6
+      [[8,8],[qr.width-8,8]], // 7
+      [[7,8],[8,qr.width-1]], // 8
+      [[5,8],[8,qr.width-2]], // 9
+      [[4,8],[8,qr.width-3]], // 10
+      [[3,8],[8,qr.width-4]], // 11
+      [[2,8],[8,qr.width-5]], // 12
+      [[1,8],[8,qr.width-6]], // 13
+      [[0,8],[8,qr.width-7]], // 14
+    ];
+    layout.forEach((pixels,i) => {
+      if ((metadata >> i) & 1)
+        pixels.forEach(([x,y]) => touchPixel(x,y));
+    });
+    touchPixel(8,qr.width-8);
+    if (qr.version >= 7) {
+      let versionInfo = BCH_type_number(qr.version);
+      let i = 0;
+      while (versionInfo) {
+        if (versionInfo & 1) {
+          touchPixel(qr.width - 11 + (i%3), Math.floor(i/3));
+          touchPixel(Math.floor(i/3), qr.width - 11 + (i%3));
+        }
+        versionInfo >>= 1;
+        i++;
+      }
+    }
+  }
+
+  function genEcOrderedData(qr, data) {
+    const dataBytes = [];
+    let data2 = data;
+    while (data2) {
+      dataBytes.unshift(parseInt(data2&0xFFn));
+      data2 >>= 8n;
+    }
+    const dataBlocks = qr.blockCounts[0].map(e=>[...Array(e)]);
+    const dataBlockIds = qr.blockCounts[0].map(e=>[...Array(e)]);
+    const ecBlocks = qr.blockCounts[1].map(e=>[...Array(e)]);
+    const ecBlockIds = qr.blockCounts[1].map(e=>[...Array(e)]);
+    let dataIdx = 0;
+    dataBlocks.forEach((dataBlock,i) => {
+      dataBlocks[i] = dataBytes.slice(dataIdx, dataIdx + dataBlock.length);
+      ecBlocks[i] = EC.forData(dataBlocks[i], ecBlocks[i].length);
+      dataIdx += dataBlock.length;
+    });
+    return [[dataBlocks.flat(),ecBlocks.flat()].flat(),dataBlocks.flat().length];
+  }
+
+  function drawOrderedData(qr, touchPixel, orderedData, pixelElements) {
+    const maskFun = QR_MASK_PATTERNS[qr.mask];
+    const lenBits = QR_LEN_BITS[currentQr.version<10?0:1][2];
+    qr.dataArrangement.forEach(([x,y],i) => {
+      const maskRes = maskFun(y,x);
+      if (domOutput) {
+      pixelElements[y][x].setAttribute("m", +maskRes);
+      pixelElements[y][x].setAttribute("i", Math.floor(i/8));
+      pixelElements[y][x].setAttribute("ib", i%8);
+      pixelElements[y][x].setAttribute("ec", +(Math.floor(i/8) >= orderedData[1])); // is ec byte
+      pixelElements[y][x].setAttribute("dd", +(/*i >= (4+lenBits) &&*/ i < (4+lenBits+selectedLenVal*8))); // is data
+
+      let qrBlockIdx = 0;
+      let qrBlockCounterTotal = 0;
+      const qrBlockAmounts = [...qr.blockCounts[0],...qr.blockCounts[1]];
+      while (qrBlockAmounts.length) {
+        qrBlockCounterTotal += qrBlockAmounts.shift();
+        if (i/8 < qrBlockCounterTotal)
+          break;
+        qrBlockIdx++;
+      }
+      const qi = qrBlockIdx % qr.blockCounts[0].length;
+      pixelElements[y][x].setAttribute("qi", qi);
+      pixelElements[y][x].setAttribute("ef", +ecFinderRegions[qi].includes(Math.floor(i/8)));
+      pixelElements[y][x].setAttribute("ex", +(ecFinderRegions[qi].length >= Math.floor(qr.blockCounts[1][qi]/2)));
+      }
+
+      if (((orderedData[0][Math.floor(i/8)]>>(7-(i%8)))&1) != maskRes)
+        touchPixel(x,y);
+    });
+  }
+
+  function pixelHooks(xPix, qr) {
+    const xPixMouseAction = (forcedValue) => {
+      const x = +(xPix.getAttribute('x')??-1);
+      const y = +(xPix.getAttribute('y')??-1);
+      const i = +(xPix.getAttribute('i')??-1);
+      const ib = +(xPix.getAttribute('ib')??-1);
+      const qi = +(xPix.getAttribute('qi')??-1);
+      if (i != -1) {
+        const idx = qr.dataArrangement.findIndex(([xx,yy])=>xx==x&&yy==y);
+        if (ecFinderEnabled) {
+          const alreadyAdded = ecFinderRegions[qi].includes(i);
+          if (alreadyAdded && forcedValue === 0) {
+            ecFinderRegions[qi] = ecFinderRegions[qi].filter(e=>e!=i);
+            xPix.parentElement.parentElement.querySelectorAll(`[qi="${qi}"][i="${i}"]`).forEach(e=>e.setAttribute("ef", 0));
+          } else if (ecFinderRegions[qi].length < Math.floor(qr.blockCounts[1][qi]/2) && forcedValue !== 0) {
+            if (!alreadyAdded)
+              ecFinderRegions[qi].push(i);
+            xPix.parentElement.parentElement.querySelectorAll(`[qi="${qi}"][i="${i}"]`).forEach(e=>e.setAttribute("ef", 1));
+          }
+          xPix.parentElement.parentElement.querySelectorAll(`[qi="${qi}"]`).forEach(e=>e.setAttribute("ex", +(ecFinderRegions[qi].length >= Math.floor(qr.blockCounts[1][qi]/2))));
+          updateEcCounter();
+          //if (!forceSkipUpdates)
+          //  updateCurrentQr();
+        } else {
+          const dataAmount = qr.blockCounts[0].reduce((a,b)=>a+b,0);
+          const existingValue = +!!(currentData & ((1n << BigInt(dataAmount*8-1)) >> BigInt(idx))) ^ (+xPix.getAttribute('m')*(!document.querySelector("#unMask")?.checked));
+          if (forcedValue == undefined || existingValue != forcedValue) {
+            currentData ^= ((1n << BigInt(dataAmount*8-1)) >> BigInt(idx));
+            xPix.setAttribute('v',1 - xPix.getAttribute('v'));
+          }
+        }
+      }
+    }
+    xPix.onmouseenter = (event) => {
+      const i = +(xPix.getAttribute('i')??-1);
+      const qi = +(xPix.getAttribute('qi')??-1);
+      if (ecFinderEnabled && qi != -1)
+        xPix.parentElement.parentElement.querySelectorAll(`[qi="${qi}"][i="${i}"]`).forEach(e=>e.setAttribute("style","--alph:0.75"));
+      if (event.buttons == 1 || event.buttons == 2) {
+        const oldForceSkip = forceSkipUpdates;
+        forceSkipUpdates = true;
+        let forcedValue = 1;
+        if (event.ctrlKey || event.buttons == 2) forcedValue = 0;
+        if (event.shiftKey) forcedValue = undefined;
+        xPixMouseAction(forcedValue);
+        forceSkipUpdates = oldForceSkip;
+      }
+    }
+    xPix.onmouseleave = () => {
+      const i = +(xPix.getAttribute('i')??-1);
+      const qi = +(xPix.getAttribute('qi')??-1);
+      if (ecFinderEnabled && qi != -1)
+        xPix.parentElement.parentElement.querySelectorAll(`[qi="${qi}"][i="${i}"]`).forEach(e=>e.setAttribute("style",""));
+    }
+    xPix.onmousedown = (event) => {
+      let forcedValue = 1;
+      if (event?.ctrlKey || event?.buttons == 2) forcedValue = 0;
+      if (event?.shiftKey) forcedValue = undefined;
+      xPixMouseAction(forcedValue);
+      event?.preventDefault?.();
+    }
+    xPix.onmouseup = () => {
+      if (!forceSkipUpdates) {
+        updateLen();
+        updateCurrentQr();
+      }
+    }
+    xPix.addEventListener('contextmenu', event => event.preventDefault());
+
+    /*xPix.onclick = () => {
+      xPixMouseAction();
+    }*/
+  }
+
+  function setupPixelGrid(qr) {
+    if (!domOutput) return [[0]];
+    outputDiv.innerText = '';
+    outputDiv.classList.add("qrcode");
+    outputDiv.setAttribute("style", `--ver:${qr.version};--qimax:${qr.blockCounts[0].length}`);
+    const pixelElements = [];
+    for (let y = 0; y < qr.width; y++) {
+      const yRow = document.createElement("div");
+      const pixRow = [];
+      for (let x = 0; x < qr.width; x++) {
+        const xPix = document.createElement("div");
+        xPix.setAttribute("y",y);
+        xPix.setAttribute("x",x);
+        xPix.setAttribute("v",1);
+        xPix.setAttribute("ps",+((x < 8 && y < 8) || (x >= (qr.width - 8) && y < 8) || (y >= (qr.width - 8) && x < 8)));
+        pixelHooks(xPix, qr);
+        pixRow.push(xPix);
+        yRow.appendChild(xPix);
+      }
+      pixelElements.push(pixRow);
+      outputDiv.appendChild(yRow);
+    }
+    return pixelElements;
+  }
+
+  function boardClean() {
+    const oldEcFinderEnabled = ecFinderEnabled;
+    forceSkipUpdates = true;
+    ecFinderEnabled = false;
+    outputDiv.querySelectorAll('[dd="0"][ec="0"][v="0"]').forEach(e=>e.onmousedown({shiftKey:1}));
+    forceSkipUpdates = false;
+    ecFinderEnabled = oldEcFinderEnabled;
+    updateLen();
+    updateCurrentQr();
+  }
+
+  function ecClean() {
+    ecFinderRegions = ecFinderRegions.map(e=>[]);
+    updateEcCounter();
+    updateCurrentQr();
+  }
+
+  function setupCode(setup=null) {
+    initialData = setup ? setup[0] : document.getElementById("initialData").value;
+    initialDataIsHex = setup ? setup[1] : document.getElementById("dataIsHex").checked;
+    initialVer = setup ? setup[2] : document.getElementById("initialVer").value;
+    initialEc = setup ? setup[3] : document.getElementById("initialEc").value;
+    currentMask = setup ? setup[4] : selectedMask.value;
+    selectedLenVal = initialData.length;
+    if (selectedLen)
+      selectedLen.value = selectedLenVal;
+    currentQr = new QRCode(initialVer, initialEc, currentMask);
+    currentData = genData(currentQr, initialData);
+
+    const dataAmount = currentQr.blockCounts[0].reduce((a,b)=>a+b,0);
+    const lenBits = QR_LEN_BITS[currentQr.version<10?0:1][2];
+    const maxLength = dataAmount - (Math.floor(lenBits/8)+1);
+    if (selectedLen)
+      selectedLen.setAttribute("max", maxLength);
+
+    ecFinderRegions = currentQr.blockCounts[0].map(e=>[]);
+
+    // console.log("Max correct: ", currentQr.blockCounts[1].map(e=>Math.floor(e/2)));
+    initEcCounter(currentQr);
+    updateLen();
+    updateCurrentQr();
+  }
+
+  function initEcCounter(qr) {
+    if (!window?.ecCounter || !window.domOutput) return;
+    ecCounter.innerText = "";
+    ecCounter.setAttribute("style", `--ver:${qr.version};--qimax:${qr.blockCounts[0].length}`);
+    qr.blockCounts[1].forEach((e,i)=>{
+      const ecRow = document.createElement("div");
+      ecRow.setAttribute("style", `--count:0`);
+      [...Array(Math.floor(e/2))].forEach(e=>ecRow.appendChild(document.createElement("div")));
+      ecCounter.appendChild(ecRow);
+    });
+  }
+
+  function updateEcCounter(qr) {
+    if (!window?.ecCounter || !window.domOutput) return;
+    ecCounter.querySelectorAll("& > div").forEach((ecRow,i) => {
+      ecRow.setAttribute("style", `--count:${ecFinderRegions[i].length}`);
+    });
+  }
+
+  function updateLen() {
+    const dataAmount = currentQr.blockCounts[0].reduce((a,b)=>a+b,0);
+    const lenBits = QR_LEN_BITS[currentQr.version<10?0:1][2];
+    const shiftAmount = BigInt(dataAmount*8 - (4+lenBits));
+    const lenMask = BigInt(2**lenBits-1);
+    if (selectedLen)
+      selectedLenVal = selectedLen.value;
+    currentData = (currentData ^ (currentData & (lenMask << shiftAmount))) + ((BigInt(selectedLenVal) & lenMask) << shiftAmount);
+    if (doInjectNull) {
+      nullInjectMask = (BigInt(2**4-1) << BigInt(dataAmount*8 - (4+lenBits+4+selectedLenVal*8)));
+    } else {
+      nullInjectMask = 0n;
+    }
+    updateCurrentQr();
+    // todo: this is sus, causes us to gen the qr twice?
+  }
+
+  function setMinData(i) {
+    // todo hex data
+    const dataLen = document.getElementById("initialData").value.length + 2;
+    document.getElementById("initialVer").value = ver_byte_counts[i].findIndex(e=>e>=dataLen);
+    document.getElementById("initialEc").value = [QR_LEVEL_L,QR_LEVEL_M,QR_LEVEL_Q,QR_LEVEL_H][i];
+    updateDataMin();
+    setupCode();
+  }
+
+  function updateDataMin() {
+    // todo hex data
+    const dataLen = document.getElementById("initialData").value.length + 2;
+    const i1 = [1,0,3,2][document.getElementById("initialEc").value];
+    const dataFits = ver_byte_counts[i1][document.getElementById("initialVer").value] >= dataLen;
+    dataSizeWarning.style.display = dataFits ? "none" : "block";
+    if (dataFits)
+      return;
+    dataSizeWarning.querySelectorAll("button").forEach((btn,i)=>{
+      btn.innerText = `Set to v${ver_byte_counts[i].findIndex(e=>e>=dataLen)} @ EC_${'LMQH'[i]}`;
+    });
+  }
+
+  function updateCurrentQr() {
+    if (!currentQr) return;
+
+    const qr = currentQr;
+    const data = currentData;
+
+    qr.mask = currentMask;
+
+    const pixelElements = setupPixelGrid(qr);
+
+    let ctx;
+    if (canvasOutput) {
+      outputCanvas.width = qr.width;
+      outputCanvas.height = qr.width;
+      ctx = outputCanvas.getContext("2d");
+      ctx.fillStyle = "#FFF";
+      ctx.fillRect(0,0,qr.width,qr.width);
+      ctx.fillStyle = "#000";
+    }
+
+    const touchPixel = (x,y) => {
+      if (domOutput)
+        pixelElements[y][x].setAttribute("v",0)
+      if (canvasOutput)
+        ctx.fillRect(x,y,1,1);
+    };
+    drawZebras(qr, touchPixel);
+    drawLocators(qr, touchPixel);
+    drawAlignment(qr, touchPixel);
+    drawMetadata(qr, touchPixel);
+    const orderedData = genEcOrderedData(qr, data ^ (data & nullInjectMask));
+    drawOrderedData(qr, touchPixel, orderedData, pixelElements);
+  }
+
+  function genData(qr, bytes, encoding=QR_ENC_BYTE, len=-1) {
+    // this assumes QR_ENC_BYTE
+    const lenBits = QR_LEN_BITS[qr.version<10?0:1][2];
+    if (len == -1)
+      len = bytes.length;
+    const dataAmount = qr.blockCounts[0].reduce((a,b)=>a+b,0);
+    if (typeof bytes == "string")
+      bytes = [...bytes].map(e=>e.charCodeAt(0));
+    let data = BigInt(encoding);
+    data = (data << BigInt(lenBits)) + BigInt(len);
+    bytes.forEach((b)=>data=(data << 8n) + BigInt(b));
+    const remaining = dataAmount*8 - (4 + lenBits + bytes.length * 8);
+    return data << BigInt(remaining);
+  }
+
+  window.QRCode = QRCode;
+  window.setupCode = setupCode;
+  window.boardClean = boardClean;
+  window.updateLen = updateLen;
+  window.updateCurrentQr = updateCurrentQr;
+</script>
+</body>
+</html>
